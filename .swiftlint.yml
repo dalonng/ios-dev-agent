@@ -1,0 +1,17 @@
+included:
+  - Sources
+  - Tests
+
+excluded:
+  - .build
+
+disabled_rules:
+  - trailing_comma
+  - identifier_name
+
+line_length:
+  warning: 110
+  error: 130
+  ignores_urls: true
+  ignores_comments: true
+  ignores_interpolated_strings: true
