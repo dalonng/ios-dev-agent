@@ -15,7 +15,9 @@ public struct LLMClient: Sendable {
     messages: [ChatMessage],
     model: String? = nil,
     temperature: Double = 0.2,
-    jsonObjectMode: Bool = false
+    jsonObjectMode: Bool = false,
+    tools: [ToolDefinition]? = nil,
+    toolChoice: String? = nil
   ) async throws -> LLMResult {
     let targetModel = model ?? settings.model
     let endpoint = settings.baseURL.appendingPathComponent("chat/completions")
@@ -25,11 +27,16 @@ public struct LLMClient: Sendable {
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.setValue("Bearer \(settings.apiKey)", forHTTPHeaderField: "Authorization")
 
+    let effectiveTools = (tools?.isEmpty == false) ? tools : nil
+    let effectiveToolChoice = effectiveTools != nil ? (toolChoice ?? "auto") : nil
+
     let payload = ChatCompletionRequest(
       model: targetModel,
       messages: messages,
       temperature: temperature,
-      responseFormat: jsonObjectMode ? ResponseFormat(type: "json_object") : nil
+      responseFormat: jsonObjectMode ? .jsonObject : nil,
+      tools: effectiveTools,
+      toolChoice: effectiveToolChoice
     )
     request.httpBody = try JSONEncoder().encode(payload)
 
@@ -61,6 +68,7 @@ public struct LLMClient: Sendable {
 
     return LLMResult(
       content: choice.message.content ?? "",
+      toolCalls: choice.message.toolCalls ?? [],
       usage: usage,
       finishReason: choice.finishReason
     )

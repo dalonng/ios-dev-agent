@@ -43,3 +43,7 @@ ping prompt="用一句话解释 Swift 的 actor 是干什么的":
 # Day 1：测试结构化 JSON 任务分诊
 triage desc="首页 SwiftUI 列表滑动时偶发卡顿，且在异步刷新数据时控制台报主线程更新警告":
     swift run ios-agent analyze-task "{{desc}}"
+
+# Day 2：测试单 Agent ReAct + Tool Calling 闭环
+agent task="查看当前 Swift 工程目录并读取 Package.swift 与 README.md，总结模块划分和目前进度" workspace=".":
+    swift run ios-agent agent "{{task}}" --workspace "{{workspace}}"

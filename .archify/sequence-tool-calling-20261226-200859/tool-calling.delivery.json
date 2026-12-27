@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "51b48f01-3850-4364-8b64-bf0d003823dd",
+  "status": "current",
+  "command": "deliver",
+  "type": "sequence",
+  "input": "/Users/d/p/ios-dev-agent/.archify/sequence-tool-calling-20261226-200859/candidate.json",
+  "output": "/Users/d/p/ios-dev-agent/.archify/sequence-tool-calling-20261226-200859/tool-calling.html",
+  "specification": {
+    "sha256": "8d19b283e38a7191f40f4a9f386a7c440e454608fbed26633bb6b37b3bf9c3c3",
+    "bytes": 5764
+  },
+  "artifact": {
+    "sha256": "a505b51387b36980c8eb16c862dc0cf272f49161a4b017dd71a8b2e8eebc0295",
+    "bytes": 843901
+  }
+}

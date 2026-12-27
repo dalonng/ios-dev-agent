@@ -56,26 +56,7 @@ struct LLMClientTests {
     }
     ```
     """
-    let escaped = try String(
-      data: JSONEncoder().encode(innerJSON),
-      encoding: .utf8
-    )
-    let encodedContent = try #require(escaped)
-    let body = """
-    {
-      "model": "gpt-4o-mini",
-      "choices": [
-        {
-          "message": { "role": "assistant", "content": \(encodedContent) },
-          "finish_reason": "stop"
-        }
-      ],
-      "usage": {
-        "prompt_tokens": 1000,
-        "completion_tokens": 500
-      }
-    }
-    """
+    let body = try TestFixtures.makeChatResponseJSON(content: innerJSON)
     let transport = MockTransport(jsonString: body)
     let client = try LLMClient(settings: TestFixtures.makeSettings(), transport: transport)
 
@@ -88,6 +69,14 @@ struct LLMClientTests {
     #expect(triage.complexity == .medium)
     #expect(triage.suspectedAreas.contains("MainActor"))
     #expect(usage.totalTokens == 1500)
+
+    let request = try #require(await transport.lastRequest)
+    let requestBody = try #require(request.httpBody)
+    let jsonObject = try #require(
+      JSONSerialization.jsonObject(with: requestBody) as? [String: Any]
+    )
+    let responseFormat = try #require(jsonObject["response_format"] as? [String: String])
+    #expect(responseFormat["type"] == "json_object")
   }
 
   @Test
@@ -113,5 +102,59 @@ struct LLMClientTests {
         as: TaskTriage.self
       )
     }
+  }
+
+  @Test
+  func `chat sends tool definitions and decodes tool calls response`() async throws {
+    let expectedCall = ToolCall(
+      id: "call_1",
+      function: ToolCallFunction(name: "read_file", arguments: "{\"path\":\"Package.swift\"}")
+    )
+    let body = try TestFixtures.makeToolCallResponseJSON(
+      content: "先读取 Package.swift",
+      toolCalls: [expectedCall],
+      promptTokens: 500,
+      completionTokens: 80
+    )
+    let transport = MockTransport(jsonString: body)
+    let client = try LLMClient(settings: TestFixtures.makeSettings(), transport: transport)
+
+    let toolDef = ToolDefinition(
+      name: "read_file",
+      description: "读取文件",
+      parameters: .object([
+        "type": .string("object"),
+        "properties": .object(["path": .object(["type": .string("string")])]),
+      ])
+    )
+
+    let result = try await client.chat(
+      messages: [
+        .user("看看 Package.swift"),
+        .assistant(nil, toolCalls: [expectedCall]),
+        .toolResult(toolCallId: "call_1", name: "read_file", content: "name: ios-dev-agent"),
+      ],
+      tools: [toolDef]
+    )
+
+    #expect(result.hasToolCalls)
+    #expect(result.toolCalls == [expectedCall])
+    #expect(result.content == "先读取 Package.swift")
+    #expect(result.finishReason == "tool_calls")
+
+    let request = try #require(await transport.lastRequest)
+    let requestBody = try #require(request.httpBody)
+    let jsonObject = try #require(
+      JSONSerialization.jsonObject(with: requestBody) as? [String: Any]
+    )
+    #expect(jsonObject["tool_choice"] as? String == "auto")
+    let sentTools = try #require(jsonObject["tools"] as? [[String: Any]])
+    #expect(sentTools.count == 1)
+
+    let sentMessages = try #require(jsonObject["messages"] as? [[String: Any]])
+    #expect(sentMessages.count == 3)
+    #expect(sentMessages[1]["tool_calls"] != nil)
+    #expect(sentMessages[2]["role"] as? String == "tool")
+    #expect(sentMessages[2]["tool_call_id"] as? String == "call_1")
   }
 }

@@ -7,7 +7,7 @@
 ## 10 天实战进度
 
 - [x] **Day 1**：SPM 工程初始化、`.env` 加载、零依赖 `LLMClient`、Token/耗时/费用统计、基于 `Codable` 的结构化输出、`justfile` + SwiftFormat + SwiftLint
-- [ ] **Day 2**：手写单 Agent ReAct + Tool Calling 闭环
+- [x] **Day 2**：手写单 Agent ReAct + Tool Calling 闭环
 - [ ] **Day 3**：接入 iOS 工具链（`git diff`、代码搜索、日志诊断与上下文截断）
 - [ ] **Day 4**：工具权限分级与人工确认（Human-in-the-Loop）
 - [ ] **Day 5**：意图路由（Routing）+ 串行流水线（Chaining）
@@ -26,10 +26,11 @@ just
 # 配置 API Key（支持 OpenAI 与 Gemini 等兼容接口）
 cp .env.example .env
 
-# 检查配置 / 测试对话 / 测试结构化分诊
+# 检查配置 / 测试对话 / 测试结构化分诊 / 测试 ReAct Agent
 just config
 just ping "用一句话解释 Swift 的 actor 是干什么的"
 just triage "首页 SwiftUI 列表滑动时偶发卡顿，且在异步刷新数据时控制台报主线程更新警告"
+just agent "查看当前 Swift 工程目录并读取 Package.swift，总结模块划分"
 
 # 代码格式化、静态检查、自动修复、跑单测、一键全量检查
 just fmt

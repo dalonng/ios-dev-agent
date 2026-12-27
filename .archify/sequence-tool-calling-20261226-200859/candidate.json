@@ -1,0 +1,189 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "ios-dev-agent ReAct Tool Calling 时序流程",
+    "locale": "zh-CN",
+    "output": ".archify/sequence-tool-calling-20261226-200859/tool-calling.html",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    { "id": "cli", "type": "external", "label": "AgentCLI", "sublabel": "CLI 入口" },
+    { "id": "agent", "type": "backend", "label": "ReActAgent", "sublabel": "闭环编排器" },
+    { "id": "client", "type": "backend", "label": "LLMClient", "sublabel": "协议适配层" },
+    { "id": "llm", "type": "cloud", "label": "LLM API", "sublabel": "chat/completions" },
+    { "id": "registry", "type": "security", "label": "ToolRegistry", "sublabel": "调度与隔离" },
+    { "id": "workspace", "type": "database", "label": "Workspace 工具", "sublabel": "沙箱只读访问" }
+  ],
+  "segments": [
+    { "from": 146, "to": 344, "label": "1. 首轮推理：携带 tools 声明" },
+    { "from": 358, "to": 594, "label": "2. 本地工具执行与沙箱校验" },
+    { "from": 608, "to": 782, "label": "3. 回传 role=tool 触发次轮收敛" },
+    { "from": 796, "to": 892, "label": "4. 事件回调与结果汇总" }
+  ],
+  "messages": [
+    {
+      "id": "cli-start",
+      "from": "cli",
+      "to": "agent",
+      "y": 168,
+      "label": "run(task, onEvent)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "turn1-chat",
+      "from": "agent",
+      "to": "client",
+      "y": 202,
+      "label": "chat(messages, tools)",
+      "variant": "default",
+      "note": "注入 system/user 与 ToolDefinition[]"
+    },
+    {
+      "id": "turn1-http",
+      "from": "client",
+      "to": "llm",
+      "y": 260,
+      "label": "POST /chat/completions",
+      "variant": "emphasis"
+    },
+    {
+      "id": "turn1-resp",
+      "from": "llm",
+      "to": "client",
+      "y": 296,
+      "label": "tool_calls (call_1)",
+      "variant": "return"
+    },
+    {
+      "id": "turn1-result",
+      "from": "client",
+      "to": "agent",
+      "y": 328,
+      "label": "LLMResult + usage",
+      "variant": "return"
+    },
+    {
+      "id": "tool-dispatch",
+      "from": "agent",
+      "to": "registry",
+      "y": 380,
+      "label": "execute(name, argsJSON)",
+      "variant": "emphasis",
+      "note": "追加 assistant(tool_calls) 并解析 JSONValue"
+    },
+    {
+      "id": "workspace-read",
+      "from": "registry",
+      "to": "workspace",
+      "y": 440,
+      "label": "沙箱校验并执行工具",
+      "variant": "security",
+      "note": "WorkspacePathResolver 拦截越界路径"
+    },
+    {
+      "id": "workspace-return",
+      "from": "workspace",
+      "to": "registry",
+      "y": 500,
+      "label": "目录树 / 文件切片",
+      "variant": "return"
+    },
+    {
+      "id": "registry-outcome",
+      "from": "registry",
+      "to": "agent",
+      "y": 534,
+      "label": "ToolExecutionOutcome",
+      "variant": "return",
+      "note": "异常或非法参数转为 Error 文本供模型自纠"
+    },
+    {
+      "id": "turn2-chat",
+      "from": "agent",
+      "to": "client",
+      "y": 630,
+      "label": "chat(messages + toolResult)",
+      "variant": "emphasis",
+      "note": "以 role=tool 与 tool_call_id 回填观测"
+    },
+    {
+      "id": "turn2-http",
+      "from": "client",
+      "to": "llm",
+      "y": 690,
+      "label": "POST /chat/completions",
+      "variant": "emphasis"
+    },
+    {
+      "id": "turn2-resp",
+      "from": "llm",
+      "to": "client",
+      "y": 726,
+      "label": "final answer (无 tool_calls)",
+      "variant": "return"
+    },
+    {
+      "id": "turn2-result",
+      "from": "client",
+      "to": "agent",
+      "y": 762,
+      "label": "LLMResult (completed)",
+      "variant": "return"
+    },
+    {
+      "id": "event-emit",
+      "from": "agent",
+      "to": "cli",
+      "y": 820,
+      "label": "onEvent(轨迹与耗时)",
+      "variant": "dashed"
+    },
+    {
+      "id": "final-return",
+      "from": "agent",
+      "to": "cli",
+      "y": 864,
+      "label": "AgentRunResult + totalUsage",
+      "variant": "return"
+    }
+  ],
+  "activations": [
+    { "participant": "agent", "from": 168, "to": 872, "type": "backend" },
+    { "participant": "client", "from": 202, "to": 334, "type": "backend" },
+    { "participant": "llm", "from": 260, "to": 302, "type": "cloud" },
+    { "participant": "registry", "from": 380, "to": 540, "type": "security" },
+    { "participant": "workspace", "from": 440, "to": 506, "type": "database" },
+    { "participant": "client", "from": 630, "to": 768, "type": "backend" },
+    { "participant": "llm", "from": 690, "to": 732, "type": "cloud" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "协议本质：两轮往返",
+      "items": [
+        "LLM 不能直接执行本地代码，首轮只返回 tool_calls 调用指令",
+        "本地执行后必须用 role=tool 且匹配的 tool_call_id 回传结果",
+        "若次轮仍返回 tool_calls，ReActAgent 继续循环直至收敛或触达 maxSteps"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "沙箱安全与错误自纠",
+      "items": [
+        "WorkspacePathResolver 规范化符号链接并拦截逃逸工作区的路径",
+        "ToolRegistry 隔离未知工具、非法 JSON 与运行异常，不中断闭环",
+        "错误被包装为 Error 观测回传模型，允许模型修正参数重试"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "可观测与成本控制",
+      "items": [
+        "onEvent 回调实时透出 Thought / Action / Observation 与工具耗时",
+        "UsageRecord.sum 聚合多轮 Token、总延迟与估算费用",
+        "maxSteps 护栏防止无限工具循环导致的延迟与账单失控"
+      ]
+    }
+  ]
+}

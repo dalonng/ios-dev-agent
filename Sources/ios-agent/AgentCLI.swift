@@ -44,6 +44,10 @@ struct AgentCLI {
       )
       try await runAnalyzeTask(description: description, model: model)
       return 0
+    case "agent":
+      let options = try AgentCommandOptions.parse(rest)
+      try await runAgent(options: options)
+      return 0
     default:
       fputs("未知命令: \(command)\n\n", stderr)
       printUsage()
@@ -130,6 +134,81 @@ struct AgentCLI {
     printUsageRecord(usage)
   }
 
+  private static func runAgent(options: AgentCommandOptions) async throws {
+    let settings = try Settings.load(requireAPIKey: true)
+    let client = LLMClient(settings: settings)
+    let workspaceURL = URL(fileURLWithPath: options.workspacePath)
+    let registry = ToolRegistry.makeDefaultWorkspaceRegistry(workspaceRoot: workspaceURL)
+    let agent = ReActAgent(
+      client: client,
+      registry: registry,
+      maxSteps: options.maxSteps,
+      model: options.model
+    )
+
+    if !options.quiet {
+      print("=== ReAct Agent ===")
+      print("Workspace: \(workspaceURL.standardizedFileURL.path)")
+      print("Tools    : \(registry.names.joined(separator: ", "))")
+      print("Max Steps: \(options.maxSteps)\n")
+    }
+
+    let quiet = options.quiet
+    let result = try await agent.run(task: options.task) { event in
+      guard !quiet else { return }
+      renderAgentEvent(event)
+    }
+
+    print("\n=== Final Answer ===")
+    print(result.answer)
+    printAgentSummary(result)
+  }
+
+  private static func renderAgentEvent(_ event: AgentEvent) {
+    switch event {
+    case let .stepStarted(step, maxSteps):
+      print("[Step \(step)/\(maxSteps)] Reasoning...")
+    case let .modelResponded(_, thought, toolCalls, usage):
+      if let thought, !toolCalls.isEmpty {
+        print("  Thought : \(previewText(thought, limit: 200))")
+      }
+      if !toolCalls.isEmpty {
+        for call in toolCalls {
+          print("  Action  : \(call.function.name)(\(call.function.arguments))")
+        }
+      } else {
+        print("  Status  : 生成最终回答 (\(usage.latencyMs) ms)")
+      }
+    case let .toolCompleted(_, record):
+      let tag = record.isError ? "ERR" : "OK"
+      let preview = previewText(record.output, limit: 160)
+      print("  Observ. : [\(tag), \(record.durationMs) ms] \(preview)")
+    case let .finished(stopReason):
+      if stopReason == .maxStepsReached {
+        print("  Warning : 达到最大步数上限，提前结束循环。")
+      }
+    }
+  }
+
+  private static func previewText(_ text: String, limit: Int) -> String {
+    let singleLine = text
+      .replacingOccurrences(of: "\n", with: " ↵ ")
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    guard singleLine.count > limit else { return singleLine }
+    return String(singleLine.prefix(limit)) + "..."
+  }
+
+  private static func printAgentSummary(_ result: AgentRunResult) {
+    let usage = result.totalUsage
+    let cost = String(format: "$%.6f", usage.estimatedCostUSD)
+    print("""
+
+    --- Agent Summary ---
+    Stop Reason: \(result.stopReason.rawValue) | Steps: \(result.steps.count) | Tool Calls: \(result.toolCallCount)
+    Model: \(usage.model) | In: \(usage.inputTokens) | Out: \(usage.outputTokens) | Total: \(usage.totalTokens) | Latency: \(usage.latencyMs) ms | Est. Cost: \(cost)
+    """)
+  }
+
   private static func printUsageRecord(_ usage: UsageRecord) {
     let cost = String(format: "$%.6f", usage.estimatedCostUSD)
     print("""
@@ -141,12 +220,14 @@ struct AgentCLI {
 
   private static func printUsage() {
     print("""
-    ios-agent (Swift Edition) — 从零手写 Agent 编排实战 CLI（Day 1）
+    ios-agent (Swift Edition) — 从零手写 Agent 编排实战 CLI（Day 1-2）
 
     可用命令:
       check-config                       检查本地 .env 配置（不泄露明文 Key）
       ping <prompt> [--model <name>]     单次模型对话 + Token/耗时/费用观测
       analyze-task <desc> [--model ...]  结构化 JSON 输出演示：分诊一条 iOS 开发任务
+      agent <task> [--workspace <dir>]   Day 2：单 Agent ReAct + Tool Calling 闭环
+                   [--max-steps <n>] [--model <name>] [--quiet]
     """)
   }
 }

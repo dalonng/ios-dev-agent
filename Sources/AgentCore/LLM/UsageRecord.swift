@@ -24,4 +24,23 @@ public struct UsageRecord: Sendable, Equatable {
     self.latencyMs = latencyMs
     self.estimatedCostUSD = estimatedCostUSD
   }
+
+  public static func sum(
+    _ records: [UsageRecord],
+    defaultModel: String = "unknown"
+  ) -> UsageRecord {
+    let model = records.last?.model ?? defaultModel
+    let input = records.reduce(0) { $0 + $1.inputTokens }
+    let output = records.reduce(0) { $0 + $1.outputTokens }
+    let latency = records.reduce(0) { $0 + $1.latencyMs }
+    let rawCost = records.reduce(0.0) { $0 + $1.estimatedCostUSD }
+    let roundedCost = (rawCost * 1_000_000.0).rounded() / 1_000_000.0
+    return UsageRecord(
+      model: model,
+      inputTokens: input,
+      outputTokens: output,
+      latencyMs: latency,
+      estimatedCostUSD: roundedCost
+    )
+  }
 }
